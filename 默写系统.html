@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>班级单词短语默写系统</title>
+  <!-- 引入Tailwind CSS（快速实现样式，无需本地配置） -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 引入Font Awesome（图标，如分享、编辑、统计） -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- 配置Tailwind自定义样式 -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#165DFF', // 主色（钉钉蓝，适配分享场景）
+            secondary: '#36D399', // 成功色
+            warning: '#FBBD23', // 警告色
+            danger: '#F87272', // 错误色
+            light: '#F9FAFB', // 浅色背景
+            dark: '#1F2937' // 深色文字
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif']
+          }
+        }
+      }
+    }
+  </script>
+  <style type="text/tailwindcss">
+    @layer utilities {
+      .content-auto { content-visibility: auto; }
+      .card-shadow { box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
+      .input-focus { @apply focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none; }
+    }
+  </style>
+</head>
+<body class="bg-gray-50 min-h-screen font-sans text-dark">
+  <!-- 顶部导航 -->
+  <header class="bg-white card-shadow sticky top-0 z-50">
+    <div class="container mx-auto px-4 py-3 flex justify-between items-center">
+      <h1 class="text-[clamp(1.2rem,3vw,1.5rem)] font-bold text-primary flex items-center">
+        <i class="fas fa-book-open mr-2"></i>班级默写系统
+      </h1>
+      <div id="nav-buttons" class="flex gap-2">
+        <button id="teacher-btn" class="px-4 py-2 bg-primary text-white rounded-lg flex items-center gap-1 hover:bg-primary/90 transition-colors">
+          <i class="fas fa-chalkboard-teacher"></i> 教师端
+        </button>
+        <button id="share-btn" class="px-4 py-2 bg-white border border-primary text-primary rounded-lg flex items-center gap-1 hover:bg-primary/5 transition-colors hidden" disabled>
+          <i class="fas fa-share-alt"></i> 分享链接
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container mx-auto px-4 py-8 min-h-[calc(100vh-180px)]">
+    <!-- 初始页面：教师/学生入口 -->
+    <section id="init-page" class="max-w-2xl mx-auto bg-white rounded-xl card-shadow p-6 md:p-8">
+      <div class="text-center mb-8">
+        <i class="fas fa-pencil-alt text-6xl text-primary/70 mb-4"></i>
+        <h2 class="text-2xl font-bold mb-2">单词/短语线上默写</h2>
+        <p class="text-gray-500">适合班级单词、短语背诵情况检查，教师出题·学生答题·实时统计</p>
+      </div>
+      <div class="grid md:grid-cols-2 gap-4">
+        <button id="go-teacher" class="p-6 rounded-lg bg-primary text-white flex flex-col items-center justify-center hover:bg-primary/90 transition-colors">
+          <i class="fas fa-user-tie text-4xl mb-3"></i>
+          <span class="font-medium">我是教师（出题/统计）</span>
+        </button>
+        <button id="go-student" class="p-6 rounded-lg bg-white border-2 border-primary text-primary flex flex-col items-center justify-center hover:bg-primary/5 transition-colors">
+          <i class="fas fa-user-graduate text-4xl mb-3"></i>
+          <span class="font-medium">我是学生（答题）</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 教师出题页面 -->
+    <section id="teacher-edit-page" class="max-w-3xl mx-auto bg-white rounded-xl card-shadow p-6 md:p-8 hidden">
+      <div class="flex justify-between items-center mb-6">
+        <h2 class="text-xl font-bold flex items-center">
+          <i class="fas fa-edit mr-2 text-primary"></i>编辑默写题目
+        </h2>
+        <div class="flex gap-2">
+          <button id="add-question" class="px-3 py-1 bg-primary/10 text-primary rounded flex items-center hover:bg-primary/20 transition-colors">
+            <i class="fas fa-plus mr-1"></i> 添加题目
+          </button>
+          <button id="publish-question" class="px-4 py-1 bg-secondary text-white rounded flex items-center hover:bg-secondary/90 transition-colors">
+            <i class="fas fa-check mr-1"></i> 发布/更新题目
+          </button>
+        </div>
+      </div>
+      <!-- 题目配置项 -->
+      <div id="questions-container" class="space-y-4 mb-6">
+        <div class="question-item p-4 border border-gray-200 rounded-lg flex flex-col gap-2">
+          <div class="flex gap-2 items-center">
+            <span class="question-num w-6 h-6 rounded-full bg-primary text-white flex items-center justify-center">1</span>
+            <button class="delete-question text-danger hover:text-danger/80">
+              <i class="fas fa-trash"></i>
+            </button>
+          </div>
+          <input type="text" class="question-content w-full px-3 py-2 border border-gray-300 rounded-lg input-focus" placeholder="请输入默写题目（如：苹果_短语）" required>
+          <input type="text" class="question-answer w-full px-3 py-2 border border-gray-300 rounded-lg input-focus" placeholder="请输入正确答案（如：an apple）" required>
+          <input type="number" class="question-score w-24 px-3 py-2 border border-gray-300 rounded-lg input-focus" min="1" value="5" placeholder="单题分值" required>
+        </div>
+      </div>
+      <!-- 发布提示 -->
+      <div id="publish-tip" class="p-4 bg-blue-50 border border-blue-100 rounded-lg text-blue-700 hidden">
+        <p class="flex items-center gap-2"><i class="fas fa-info-circle"></i> 题目已发布！<a id="question-link" href="#" target="_blank" class="text-primary underline">点击复制答题链接</a>，可直接分享到钉钉</p>
+      </div>
+    </section>
+
+    <!-- 学生答题页面 -->
+    <section id="student-answer-page" class="max-w-2xl mx-auto bg-white rounded-xl card-shadow p-6 md:p-8 hidden">
+      <div class="mb-6">
+        <h2 class="text-xl font-bold text-center mb-2">单词/短语默写答题</h2>
+        <p class="text-gray-500 text-center">请输入姓名并完成以下题目，提交后可查看自身得分</p>
+      </div>
+      <div class="mb-4">
+        <label for="student-name" class="block text-sm font-medium text-gray-700 mb-1">学生姓名</label>
+        <input type="text" id="student-name" class="w-full px-3 py-2 border border-gray-300 rounded-lg input-focus" placeholder="请输入你的真实姓名（方便老师统计）" required>
+      </div>
+      <div id="student-questions-container" class="space-y-4 mb-6"></div>
+      <div class="flex justify-center">
+        <button id="submit-answer" class="px-6 py-2 bg-primary text-white rounded-lg flex items-center gap-1 hover:bg-primary/90 transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed">
+          <i class="fas fa-paper-plane"></i> 提交答案
+        </button>
+      </div>
+    </section>
+
+    <!-- 学生答题结果页 -->
+    <section id="student-result-page" class="max-w-2xl mx-auto bg-white rounded-xl card-shadow p-6 md:p-8 hidden">
+      <div class="text-center mb-6">
+        <i id="result-icon" class="text-6xl mb-3"></i>
+        <h2 class="text-2xl font-bold mb-1" id="result-name">XXX同学</h2>
+        <p class="text-xl text-primary mb-2" id="result-score">你的得分：0/0</p>
+        <p class="text-gray-500" id="result-tip">提交成功，老师已可查看你的答题情况</p>
+      </div>
+      <div id="student-error-questions" class="space-y-3 mb-6 hidden">
+        <h3 class="text-lg font-medium text-danger flex items-center gap-2">
+          <i class="fas fa-exclamation-circle"></i> 错题整理
+        </h3>
+        <div class="error-list space-y-2 p-3 border border-danger/20 rounded-lg"></div>
+      </div>
+      <div class="flex justify-center">
+        <button id="back-student" class="px-4 py-2 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors">
+          返回首页
+        </button>
+      </div>
+    </section>
+
+    <!-- 教师统计页面 -->
+    <section id="teacher-stat-page" class="max-w-4xl mx-auto bg-white rounded-xl card-shadow p-6 md:p-8 hidden">
+      <div class="flex justify-between items-center mb-6">
+        <h2 class="text-xl font-bold flex items-center">
+          <i class="fas fa-chart-pie mr-2 text-primary"></i>默写答题统计
+        </h2>
+        <div class="flex gap-2">
+          <button id="edit-question-back" class="px-3 py-1 bg-primary/10 text-primary rounded flex items-center hover:bg-primary/20 transition-colors">
+            <i class="fas fa-edit mr-1"></i> 编辑题目
+          </button>
+          <button id="clear-all-data" class="px-3 py-1 bg-danger/10 text-danger rounded flex items-center hover:bg-danger/20 transition-colors">
+            <i class="fas fa-trash mr-1"></i> 清空所有数据
+          </button>
+        </div>
+      </div>
+
+      <!-- 整体统计 -->
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <div class="p-4 bg-primary/5 rounded-lg border border-primary/20">
+          <p class="text-sm text-gray-500 mb-1">总题目数</p>
+          <p class="text-2xl font-bold text-primary" id="stat-total-questions">0</p>
+        </div>
+        <div class="p-4 bg-secondary/5 rounded-lg border border-secondary/20">
+          <p class="text-sm text-gray-500 mb-1">完成答题人数</p>
+          <p class="text-2xl font-bold text-secondary" id="stat-finish-num">0</p>
+        </div>
+        <div class="p-4 bg-warning/5 rounded-lg border border-warning/20">
+          <p class="text-sm text-gray-500 mb-1">班级平均分</p>
+          <p class="text-2xl font-bold text-warning" id="stat-average-score">0</p>
+        </div>
+        <div class="p-4 bg-dark/5 rounded-lg border border-dark/20">
+          <p class="text-sm text-gray-500 mb-1">总分值</p>
+          <p class="text-2xl font-bold text-dark" id="stat-total-score">0</p>
+        </div>
+      </div>
+
+      <!-- 每题正确率统计 -->
+      <div class="mb-8">
+        <h3 class="text-lg font-medium mb-3 flex items-center gap-2">
+          <i class="fas fa-bar-chart text-primary"></i> 每题正确率
+        </h3>
+        <div id="per-question-stat" class="space-y-3 p-4 border border-gray-100 rounded-lg"></div>
+      </div>
+
+      <!-- 学生答题详情 -->
+      <div>
+        <h3 class="text-lg font-medium mb-3 flex items-center gap-2">
+          <i class="fas fa-list text-primary"></i> 学生答题详情
+        </h3>
+        <div class="overflow-x-auto">
+          <table class="w-full border-collapse">
+            <thead>
+              <tr class="bg-gray-50">
+                <th class="p-3 border border-gray-200 text-left">序号</th>
+                <th class="p-3 border border-gray-200 text-left">学生姓名</th>
+                <th class="p-3 border border-gray-200 text-left">得分</th>
+                <th class="p-3 border border-gray-200 text-left">正确率</th>
+                <th class="p-3 border border-gray-200 text-left">提交时间</th>
+              </tr>
+            </thead>
+            <tbody id="student-stat-list" class="divide-y divide-gray-200">
+              <!-- 学生数据动态生成 -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 底部 -->
+  <footer class="bg-white card-shadow py-4 mt-8">
+    <div class="container mx-auto px-4 text-center text-gray-500 text-sm">
+      <p>班级单词短语默写系统 | 适配钉钉分享 | 数据本地存储（教师浏览器）</p>
+    </div>
+  </footer>
+
+  <!-- 分享弹窗 -->
+  <div id="share-modal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden">
+    <div class="bg-white rounded-xl p-6 w-full max-w-md">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="font-bold text-lg">分享答题链接</h3>
+        <button id="close-modal" class="text-gray-400 hover:text-gray-600">
+          <i class="fas fa-times"></i>
+        </button>
+      </div>
+      <p class="text-gray-500 mb-3">复制下方链接，直接分享到钉钉班级群，学生点击即可答题</p>
+      <div class="flex gap-2 mb-4">
+        <input type="text" id="copy-link" class="flex-1 px-3 py-2 border border-gray-300 rounded-lg input-focus" readonly>
+        <button id="copy-btn" class="px-3 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors">
+          <i class="fas fa-copy"></i> 复制
+        </button>
+      </div>
+      <div class="flex justify-center">
+        <button id="share-dingtalk" class="px-4 py-2 bg-[#2788EB] text-white rounded-lg flex items-center gap-2 hover:bg-[#2788EB]/90 transition-colors">
+          <i class="fas fa-comment-dots"></i> 打开钉钉分享
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 全局状态管理
+    const state = {
+      questions: [], // 题目列表：[{id, content, answer, score}]
+      studentAnswers: [], // 学生答题记录：[{name, answers: [{qid, answer, isCorrect}], score, totalScore, submitTime}]
+      isPublished: false, // 是否已发布题目
+      currentPage: 'init' // init/teacher-edit/student-answer/student-result/teacher-stat
+    };
+
+    // DOM元素获取
+    const elements = {
+      // 页面
+      initPage: document.getElementById('init-page'),
+      teacherEditPage: document.getElementById('teacher-edit-page'),
+      studentAnswerPage: document.getElementById('student-answer-page'),
+      studentResultPage: document.getElementById('student-result-page'),
+      teacherStatPage: document.getElementById('teacher-stat-page'),
+      // 按钮
+      teacherBtn: document.getElementById('teacher-btn'),
+      goTeacher: document.getElementById('go-teacher'),
+      goStudent: document.getElementById('go-student'),
+      addQuestion: document.getElementById('add-question'),
+      publishQuestion: document.getElementById('publish-question'),
+      shareBtn: document.getElementById('share-btn'),
+      submitAnswer: document.getElementById('submit-answer'),
+      backStudent: document.getElementById('back-student'),
+      editQuestionBack: document.getElementById('edit-question-back'),
+      clearAllData: document.getElementById('clear-all-data'),
+      // 容器
+      questionsContainer: document.getElementById('questions-container'),
+      studentQuestionsContainer: document.getElementById('student-questions-container'),
+      studentErrorQuestions: document.getElementById('student-error-questions'),
+      errorList: document.querySelector('.error-list'),
+      perQuestionStat: document.getElementById('per-question-stat'),
+      studentStatList: document.getElementById('student-stat-list'),
+      // 提示/统计
+      publishTip: document.getElementById('publish-tip'),
+      questionLink: document.getElementById('question-link'),
+      resultIcon: document.getElementById('result-icon'),
+      resultName: document.getElementById('result-name'),
+      resultScore: document.getElementById('result-score'),
+      resultTip: document.getElementById('result-tip'),
+      statTotalQuestions: document.getElementById('stat-total-questions'),
+      statFinishNum: document.getElementById('stat-finish-num'),
+      statAverageScore: document.getElementById('stat-average-score'),
+      statTotalScore: document.getElementById('stat-total-score'),
+      // 分享弹窗
+      shareModal: document.getElementById('share-modal'),
+      closeModal: document.getElementById('close-modal'),
+      copyLink: document.getElementById('copy-link'),
+      copyBtn: document.getElementById('copy-btn'),
+      shareDingtalk: document.getElementById('share-dingtalk'),
+      // 学生姓名
+      studentName: document.getElementById('student-name')
+    };
+
+    // 工具函数：生成唯一ID
+    function generateId() {
+      return Date.now().toString(36) + Math.random().toString(36).slice(2);
+    }
+
+    // 工具函数：格式化时间
+    function formatTime(timestamp) {
+      const date = new Date(timestamp);
+      return `${date.getFullYear()}-${(date.getMonth()+1).toString().padStart(2,0)}-${date.getDate().toString().padStart(2,0)} ${date.getHours().toString().padStart(2,0)}:${date.getMinutes().toString().padStart(2,0)}`;
+    }
+
+    // 工具函数：本地存储（保存/读取）
+    function saveData() {
+      localStorage.setItem('dictationData', JSON.stringify({
+        questions: state.questions,
+        studentAnswers: state.studentAnswers,
+        isPublished: state.isPublished
+      }));
+    }
+    function loadData() {
+      const data = localStorage.getItem('dictationData');
+      if (data) {
+        const parsed = JSON.parse(data);
+        state.questions = parsed.questions || [];
+        state.studentAnswers = parsed.studentAnswers || [];
+        state.isPublished = parsed.isPublished || false;
+        // 加载后更新页面
+        renderQuestions();
+        updatePublishState();
+      }
+    }
+
+    // 工具函数：切换页面
+    function switchPage(page) {
+      state.currentPage = page;
+      // 隐藏所有页面
+      elements.initPage.classList.add('hidden');
+      elements.teacherEditPage.classList.add('hidden');
+      elements.studentAnswerPage.classList.add('hidden');
+      elements.studentResultPage.classList.add('hidden');
+      elements.teacherStatPage.classList.add('hidden');
+      // 显示目标页面
+      switch (page) {
+        case 'init': elements.initPage.classList.remove('hidden'); break;
+        case 'teacher-edit': elements.teacherEditPage.classList.remove('hidden'); break;
+        case 'student-answer': elements.studentAnswerPage.classList.remove('hidden'); renderStudentQuestions(); break;
+        case 'student-result': elements.studentResultPage.classList.remove('hidden'); break;
+        case 'teacher-stat': elements.teacherStatPage.classList.remove('hidden'); renderTeacherStat(); break;
+      }
+    }
+
+    // 工具函数：复制文本到剪贴板
+    function copyToClipboard(text) {
+      navigator.clipboard.writeText(text).then(() => {
+        alert('链接复制成功！');
+      }).catch(err => {
+        alert('复制失败，请手动复制！');
+        console.error('复制失败：', err);
+      });
+    }
+
+    // 教师端：渲染题目列表
+    function renderQuestions() {
+      elements.questionsContainer.innerHTML = '';
+      if (state.questions.length === 0) {
+        // 默认添加一道题
+        state.questions.push({
+          id: generateId(),
+          content: '',
+          answer: '',
+          score: 5
+        });
+      }
+      // 遍历渲染
+      state.questions.forEach((q, index) => {
+        const questionItem = document.createElement('div');
+        questionItem.className = 'question-item p-4 border border-gray-200 rounded-lg flex flex-col gap-2';
+        questionItem.innerHTML = `
+          <div class="flex gap-2 items-center">
+            <span class="question-num w-6 h-6 rounded-full bg-primary text-white flex items-center justify-center">${index+1}</span>
+            <button class="delete-question text-danger hover:text-danger/80" data-id="${q.id}">
+              <i class="fas fa-trash"></i>
+            </button>
+          </div>
+          <input type="text" class="question-content w-full px-3 py-2 border border-gray-300 rounded-lg input-focus" placeholder="请输入默写题目（如：苹果_短语）" value="${q.content || ''}" data-id="${q.id}">
+          <input type="text" class="question-answer w-full px-3 py-2 border border-gray-300 rounded-lg input-focus" placeholder="请输入正确答案（如：an apple）" value="${q.answer || ''}" data-id="${q.id}">
+          <input type="number" class="question-score w-24 px-3 py-2 border border-gray-300 rounded-lg input-focus" min="1" value="${q.score || 5}" placeholder="单题分值" data-id="${q.id}">
+        `;
+        elements.questionsContainer.appendChild(questionItem);
+      });
+      // 绑定删除题目事件
+      document.querySelectorAll('.delete-question').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const qid = e.target.closest('button').dataset.id;
+          if (state.questions.length <= 1) {
+            alert('至少保留一道题目！');
+            return;
+          }
+          state.questions = state.questions.filter(q => q.id !== qid);
+          renderQuestions();
+          saveData();
+        });
+      });
+      // 绑定输入框实时更新事件
+      document.querySelectorAll('.question-content, .question-answer, .question-score').forEach(input => {
+        input.addEventListener('input', (e) => {
+          const qid = e.target.dataset.id;
+          const q = state.questions.find(q => q.id === qid);
+          if (e.target.classList.contains('question-content')) q.content = e.target.value.trim();
+          if (e.target.classList.contains('question-answer')) q.answer = e.target.value.trim();
+          if (e.target.classList.contains('question-score')) q.score = Number(e.target.value) || 5;
+          saveData();
+        });
+      });
+    }
+
+    // 教师端：更新发布状态
+    function updatePublishState() {
+      if (state.isPublished) {
+        elements.publishTip.classList.remove('hidden');
+        elements.shareBtn.classList.remove('hidden');
+        elements.shareBtn.disabled = false;
+        // 生成答题链接（带参数标识学生端）
+        const currentUrl = window.location.href.split('?')[0];
+        const answerUrl = `${currentUrl}?role=student`;
+        elements.questionLink.href = answerUrl;
+        elements.questionLink.innerText = '点击复制答题链接';
+        elements.copyLink.value = answerUrl;
+      } else {
+        elements.publishTip.classList.add('hidden');
+        elements.shareBtn.classList.add('hidden');
+        elements.shareBtn.disabled = true;
+      }
+    }
+
+    // 学生端：渲染答题题目
+    function renderStudentQuestions() {
+      elements.studentQuestionsContainer.innerHTML = '';
+      if (state.questions.length === 0 || !state.isPublished) {
+        elements.studentQuestionsContainer.innerHTML = '<p class="text-center text-gray-500 py-8">暂无已发布的默写题目，请联系老师！</p>';
+        elements.submitAnswer.disabled = true;
+        return;
+      }
+      elements.submitAnswer.disabled = false;
+      // 遍历渲染答题项
+      state.questions.forEach((q, index) => {
+        const answerItem = document.createElement('div');
+        answerItem.className = 'answer-item p-4 border border-gray-200 rounded-lg flex flex-col gap-2';
+        answerItem.innerHTML = `
+          <p class="font-medium">${index+1}. ${q.content || '未设置题目'}</p>
+          <p class="text-sm text-gray-500 mb-1">分值：${q.score}分</p>
+          <input type="text" class="student-answer-input w-full px-3 py-2 border border-gray-300 rounded-lg input-focus" placeholder="请输入你的答案" data-qid="${q.id}" required>
+        `;
+        elements.studentQuestionsContainer.appendChild(answerItem);
+      });
+    }
+
+    // 学生端：提交答案并评分
+    function submitStudentAnswer() {
+      const studentName = elements.studentName.value.trim();
+      if (!studentName) {
+        alert('请输入你的真实姓名！');
+        elements.studentName.focus();
+        return;
+      }
+      // 校验是否重复提交
+      const isReSubmit = state.studentAnswers.some(s => s.name === studentName);
+      if (isReSubmit) {
+        if (!confirm('你已提交过答案，是否重新提交（会覆盖原有记录）？')) return;
+        state.studentAnswers = state.studentAnswers.filter(s => s.name !== studentName);
+      }
+      // 获取学生答案
+      const studentAnswerInputs = document.querySelectorAll('.student-answer-input');
+      const answers = [];
+      let totalScore = 0;
+      let studentScore = 0;
+      // 计算总分
+      state.questions.forEach(q => totalScore += q.score);
+      // 遍历判分（忽略大小写，去空格，适配单词/短语默写）
+      studentAnswerInputs.forEach(input => {
+        const qid = input.dataset.qid;
+        const q = state.questions.find(q => q.id === qid);
+        const studentAnswer = input.value.trim().toLowerCase();
+        const correctAnswer = q.answer.trim().toLowerCase();
+        const isCorrect = studentAnswer === correctAnswer;
+        if (isCorrect) studentScore += q.score;
+        answers.push({
+          qid,
+          answer: input.value.trim(),
+          isCorrect
+        });
+      });
+      // 保存学生答题记录
+      const newAnswer = {
+        name: studentName,
+        answers,
+        score: studentScore,
+        totalScore,
+        submitTime: Date.now()
+      };
+      state.studentAnswers.push(newAnswer);
+      saveData();
+      // 渲染学生结果页
+      renderStudentResult(newAnswer);
+      switchPage('student-result');
+    }
+
+    // 学生端：渲染答题结果
+    function renderStudentResult(answer) {
+      elements.resultName.innerText = `${answer.name}同学`;
+      elements.resultScore.innerText = `你的得分：${answer.score}/${answer.totalScore}`;
+      // 设置结果图标
+      const rate = answer.score / answer.totalScore;
+      if (rate === 1) {
+        elements.resultIcon.className = 'fas fa-crown text-yellow-500 text-6xl mb-3';
+        elements.resultTip.innerText = '满分！继续保持～';
+      } else if (rate >= 0.8) {
+        elements.resultIcon.className = 'fas fa-smile text-primary text-6xl mb-3';
+        elements.resultTip.innerText = '表现优秀，少量错题记得订正！';
+      } else if (rate >= 0.6) {
+        elements.resultIcon.className = 'fas fa-meh text-warning text-6xl mb-3';
+        elements.resultTip.innerText = '及格啦，继续加油背单词！';
+      } else {
+        elements.resultIcon.className = 'fas fa-frown text-danger text-6xl mb-3';
+        elements.resultTip.innerText = '错题较多，一定要及时订正并重新背诵！';
+      }
+      // 渲染错题
+      const errorAnswers = answer.answers.filter(a => !a.isCorrect);
+      if (errorAnswers.length > 0) {
+        elements.studentErrorQuestions.classList.remove('hidden');
+        elements.errorList.innerHTML = '';
+        errorAnswers.forEach(a => {
+          const q = state.questions.find(q => q.id === a.qid);
+          const errorItem = document.createElement('div');
+          errorItem.className = 'p-2 border-l-4 border-danger pl-3';
+          errorItem.innerHTML = `
+            <p><span class="font-medium">题目：</span>${q.content}</p>
+            <p><span class="font-medium text-danger">你的答案：</span>${a.answer || '未作答'}</p>
+            <p><span class="font-medium text-secondary">正确答案：</span>${q.answer}</p>
+            <p><span class="font-medium">分值：</span>${q.score}分</p>
+          `;
+          elements.errorList.appendChild(errorItem);
+        });
+      } else {
+        elements.studentErrorQuestions.classList.add('hidden');
+      }
+    }
+
+    // 教师端：渲染统计数据
+    function renderTeacherStat() {
+      const totalQuestions = state.questions.length;
+      const finishNum = state.studentAnswers.length;
+      const totalScore = state.questions.reduce((sum, q) => sum + q.score, 0);
+      // 计算平均分
+      const averageScore = finishNum > 0 
+        ? (state.studentAnswers.reduce((sum, s) => sum + s.score, 0) / finishNum).toFixed(1) 
+        : 0;
+      // 更新整体统计
+      elements.statTotalQuestions.innerText = totalQuestions;
+      elements.statFinishNum.innerText = finishNum;
+      elements.statAverageScore.innerText = averageScore === '0.0' ? 0 : averageScore;
+      elements.statTotalScore.innerText = totalScore;
+
+      // 渲染每题正确率
+      elements.perQuestionStat.innerHTML = '';
+      state.questions.forEach((q, index) => {
+        // 计算该题答题人数（排除未作答）
+        const answeredNum = state.studentAnswers.filter(s => {
+          const a = s.answers.find(ans => ans.qid === q.id);
+          return a && a.answer.trim() !== '';
+        }).length;
+        // 计算该题正确人数
+        const correctNum = state.studentAnswers.filter(s => {
+          const a = s.answers.find(ans => ans.qid === q.id);
+          return a && a.isCorrect;
+        }).length;
+        // 正确率（无答题时为0）
+        const correctRate = answeredNum > 0 ? ((correctNum / answeredNum) * 100).toFixed(0) : 0;
+        // 渲染进度条
+        const statItem = document.createElement('div');
+        statItem.className = 'stat-item';
+        statItem.innerHTML = `
+          <div class="flex justify-between items-center mb-1">
+            <p class="font-medium">${index+1}. ${q.content}（${q.score}分）</p>
+            <p class="text-sm ${correctRate >= 80 ? 'text-secondary' : correctRate >= 60 ? 'text-warning' : 'text-danger'}">
+              正确率：${correctRate}%（${correctNum}/${answeredNum}）
+            </p>
+          </div>
+          <div class="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
+            <div class="h-full rounded-full ${correctRate >= 80 ? 'bg-secondary' : correctRate >= 60 ? 'bg-warning' : 'bg-danger'}" style="width: ${correctRate}%"></div>
+          </div>
+        `;
+        elements.perQuestionStat.appendChild(statItem);
+      });
+
+      // 渲染学生答题详情
+      elements.studentStatList.innerHTML = '';
+      if (finishNum === 0) {
+        elements.studentStatList.innerHTML = `
+          <tr>
+            <td colspan="5" class="p-6 text-center text-gray-500">暂无学生提交答案</td>
+          </tr>
+        `;
+        return;
+      }
+      // 按提交时间倒序排列
+      const sortedStudents = [...state.studentAnswers].sort((a, b) => b.submitTime - a.submitTime);
+      sortedStudents.forEach((s, index) => {
+        const rate = ((s.score / s.totalScore) * 100).toFixed(0);
+        const studentTr = document.createElement('tr');
+        studentTr.className = 'hover:bg-gray-50 transition-colors';
+        studentTr.innerHTML = `
+          <td class="p-3 border border-gray-200">${index+1}</td>
+          <td class="p-3 border border-gray-200 font-medium">${s.name}</td>
+          <td class="p-3 border border-gray-200 ${s.score === s.totalScore ? 'text-secondary' : s.score/s.totalScore >=0.6 ? 'text-warning' : 'text-danger'}">
+            ${s.score}/${s.totalScore}
+          </td>
+          <td class="p-3 border border-gray-200 ${rate >=80 ? 'text-secondary' : rate >=60 ? 'text-warning' : 'text-danger'}">
+            ${rate}%
+          </td>
+          <td class="p-3 border border-gray-200 text-sm text-gray-500">${formatTime(s.submitTime)}</td>
+        `;
+        elements.studentStatList.appendChild(studentTr);
+      });
+    }
+
+    // 初始化事件绑定
+    function initEvents() {
+      // 初始页面按钮
+      elements.goTeacher.addEventListener('click', () => switchPage('teacher-edit'));
+      elements.goStudent.addEventListener('click', () => switchPage('student-answer'));
+      elements.teacherBtn.addEventListener('click', () => {
+        if (state.isPublished) {
+          switchPage('teacher-stat');
+        } else {
+          switchPage('teacher-edit');
+        }
+      });
+
+      // 教师出题页：添加题目
+      elements.addQuestion.addEventListener('click', () => {
+        state.questions.push({
+          id: generateId(),
+          content: '',
+          answer: '',
+          score: 5
+        });
+        renderQuestions();
+        saveData();
+      });
+
+      // 教师出题页：发布/更新题目
+      elements.publishQuestion.addEventListener('click', () => {
+        // 校验题目是否完整
+        const isAllFilled = state.questions.every(q => q.content.trim() && q.answer.trim() && q.score >=1);
+        if (!isAllFilled) {
+          alert('请完善所有题目的【题目内容】、【正确答案】和【有效分值】！');
+          return;
+        }
+        state.isPublished = true;
+        saveData();
+        updatePublishState();
+        alert('题目发布/更新成功！学生端将同步最新题目内容');
+      });
+
+      // 分享按钮：打开弹窗
+      elements.shareBtn.addEventListener('click', () => {
+        elements.shareModal.classList.remove('hidden');
+      });
+
+      // 分享弹窗：关闭
+      elements.closeModal.addEventListener('click', () => {
+        elements.shareModal.classList.add('hidden');
+      });
+
+      // 分享弹窗：复制链接
+      elements.copyBtn.addEventListener('click', () => {
+        copyToClipboard(elements.copyLink.value);
+      });
+
+      // 分享弹窗：钉钉分享
+      elements.shareDingtalk.addEventListener('click', () => {
+        window.open('https://im.dingtalk.com/', '_blank');
+        copyToClipboard(elements.copyLink.value);
+      });
+
+      // 点击弹窗外部关闭
+      elements.shareModal.addEventListener('click', (e) => {
+        if (e.target === elements.shareModal) elements.shareModal.classList.add('hidden');
+      });
+
+      // 学生端：提交答案
+      elements.submitAnswer.addEventListener('click', submitStudentAnswer);
+
+      // 学生结果页：返回首页
+      elements.backStudent.addEventListener('click', () => {
+        elements.studentName.value = '';
+        switchPage('init');
+      });
+
+      // 教师统计页：返回编辑题目
+      elements.editQuestionBack.addEventListener('click', () => switchPage('teacher-edit'));
+
+      // 教师统计页：清空所有数据
+      elements.clearAllData.addEventListener('click', () => {
+        if (!confirm('确定清空所有题目和学生答题数据吗？此操作不可恢复！')) return;
+        state.questions = [{id: generateId(), content: '', answer: '', score:5}];
+        state.studentAnswers = [];
+        state.isPublished = false;
+        saveData();
+        renderQuestions();
+        updatePublishState();
+        switchPage('teacher-edit');
+        alert('所有数据已清空！');
+      });
+
+      // 链接参数解析：直接进入学生端
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.get('role') === 'student') {
+        switchPage('student-answer');
+      }
+    }
+
+    // 页面初始化
+    function init() {
+      loadData();
+      renderQuestions();
+      updatePublishState();
+      initEvents();
+      switchPage('init');
+    }
+
+    // 启动应用
+    window.onload = init;
+    // 窗口关闭前保存数据
+    window.onbeforeunload = saveData;
+  </script>
+</body>
+</html>
